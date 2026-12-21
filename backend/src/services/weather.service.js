@@ -69,9 +69,16 @@ export const getWeatherByCity = async (city) => {
         { signal: AbortSignal.timeout(10000) }
     );
 
-    if (!weatherResponse.ok) {
-        throw new Error("Weather service unavailable");
-    }
+   if (!weatherResponse.ok) {
+  const errorDetails = await weatherResponse.text();
+
+  console.error("Open-Meteo Forecast Error:", {
+    status: weatherResponse.status,
+    details: errorDetails
+  });
+
+  throw new Error("Weather service unavailable");
+}
 
     const weatherData = await weatherResponse.json();
 

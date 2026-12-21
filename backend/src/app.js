@@ -5,6 +5,7 @@ import healthRoutes from "./routes/health.routes.js";
 import weatherRoutes from "./routes/weather.routes.js";
 
 const app = express();
+app.set("trust proxy", 1);
 
 const allowedOrigins = [
     "http://localhost:5173",
