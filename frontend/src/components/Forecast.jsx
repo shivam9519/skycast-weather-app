@@ -6,7 +6,7 @@ function Forecast({ daily }) {
 
         <section className="forecast-section">
 
-            <h2>5-Day Forecast</h2>
+           <h2>3-Day Forecast</h2>
 
             <div className="forecast-grid">
 

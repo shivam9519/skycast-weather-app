@@ -1,121 +1,92 @@
-const weatherCache = new Map();
+const WEATHER_API_URL = "https://api.weatherapi.com/v1/forecast.json";
 
-const CACHE_DURATION = 10 * 60 * 1000; // 10 minutes
-const GEOCODING_URL =
-    "https://geocoding-api.open-meteo.com/v1/search";
+const getWeatherCode = (condition) => {
+  const text = condition.toLowerCase();
 
-const WEATHER_URL =
-    "https://api.open-meteo.com/v1/forecast";
+  if (text.includes("thunder")) return 95;
+  if (text.includes("snow") || text.includes("sleet")) return 71;
+  if (text.includes("rain") || text.includes("drizzle")) return 61;
+  if (text.includes("fog") || text.includes("mist")) return 45;
+  if (text.includes("clear") || text.includes("sunny")) return 0;
+  if (text.includes("cloud") || text.includes("overcast")) return 3;
 
-export const getWeatherByCity = async (city) => {
-
-    const cacheKey = city.toLowerCase().trim();
-
-const cachedData = weatherCache.get(cacheKey);
-
-if (
-  cachedData &&
-  Date.now() - cachedData.timestamp < CACHE_DURATION
-) {
-  console.log("Returning cached weather data");
-
-  return cachedData.data;
-}
-
-    // STEP 1: Find city coordinates
-
-    const geoParams = new URLSearchParams({
-        name: city,
-        count: "1",
-        language: "en",
-        format: "json"
-    });
-
-    const geoResponse = await fetch(
-        `${GEOCODING_URL}?${geoParams}`,
-        { signal: AbortSignal.timeout(10000) }
-    );
-
-    if (!geoResponse.ok) {
-        throw new Error("Geocoding service unavailable");
-    }
-
-    const geoData = await geoResponse.json();
-
-    if (!geoData.results || geoData.results.length === 0) {
-        const error = new Error("City not found");
-        error.statusCode = 404;
-        throw error;
-    }
-
-    const location = geoData.results[0];
-
-    const { latitude, longitude } = location;
-
-
-    // STEP 2: Fetch weather information
-
-    const weatherParams = new URLSearchParams({
-        latitude: String(latitude),
-        longitude: String(longitude),
-
-        current: [
-            "temperature_2m",
-            "relative_humidity_2m",
-            "apparent_temperature",
-            "is_day",
-            "precipitation",
-            "weather_code",
-            "wind_speed_10m"
-        ].join(","),
-
-        daily: [
-            "weather_code",
-            "temperature_2m_max",
-            "temperature_2m_min",
-            "precipitation_probability_max"
-        ].join(","),
-
-        timezone: "auto",
-        forecast_days: "5"
-    });
-
-    const weatherResponse = await fetch(
-        `${WEATHER_URL}?${weatherParams}`,
-        { signal: AbortSignal.timeout(10000) }
-    );
-
-   if (!weatherResponse.ok) {
-  const errorDetails = await weatherResponse.text();
-
-  console.error("Open-Meteo Forecast Error:", {
-    status: weatherResponse.status,
-    details: errorDetails
-  });
-
-  throw new Error("Weather service unavailable");
-}
-
-    const weatherData = await weatherResponse.json();
-
-
-    // STEP 3: Return clean data
-
-    const result = {
-  location: {
-    name: location.name,
-    country: location.country,
-    latitude,
-    longitude
-  },
-  current: weatherData.current,
-  daily: weatherData.daily
+  return 2;
 };
 
-weatherCache.set(cacheKey, {
-  data: result,
-  timestamp: Date.now()
-});
+export const getWeatherByCity = async (city) => {
+  const apiKey = process.env.WEATHER_API_KEY;
 
-return result;
+  if (!apiKey) {
+    throw new Error("Weather API key is missing");
+  }
+
+  const params = new URLSearchParams({
+    key: apiKey,
+    q: city,
+    days: "3",
+    aqi: "no",
+    alerts: "no"
+  });
+
+  const response = await fetch(
+    `${WEATHER_API_URL}?${params}`,
+    { signal: AbortSignal.timeout(10000) }
+  );
+
+  const result = await response.json();
+
+  if (!response.ok) {
+    console.error("WeatherAPI Error:", result.error);
+
+    const error = new Error(
+      result.error?.message || "Weather service unavailable"
+    );
+
+    if (result.error?.code === 1006) {
+      error.statusCode = 404;
+    }
+
+    throw error;
+  }
+
+  const { location, current, forecast } = result;
+
+  return {
+    location: {
+      name: location.name,
+      country: location.country,
+      latitude: location.lat,
+      longitude: location.lon
+    },
+
+    current: {
+      temperature_2m: current.temp_c,
+      relative_humidity_2m: current.humidity,
+      apparent_temperature: current.feelslike_c,
+      is_day: current.is_day,
+      precipitation: current.precip_mm,
+      weather_code: getWeatherCode(current.condition.text),
+      wind_speed_10m: current.wind_kph
+    },
+
+    daily: {
+      time: forecast.forecastday.map(day => day.date),
+
+      weather_code: forecast.forecastday.map(
+        day => getWeatherCode(day.day.condition.text)
+      ),
+
+      temperature_2m_max: forecast.forecastday.map(
+        day => day.day.maxtemp_c
+      ),
+
+      temperature_2m_min: forecast.forecastday.map(
+        day => day.day.mintemp_c
+      ),
+
+      precipitation_probability_max: forecast.forecastday.map(
+        day => day.day.daily_chance_of_rain
+      )
+    }
+  };
 };
