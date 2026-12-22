@@ -18,7 +18,7 @@ app.use(cors({
         if (!origin || allowedOrigins.includes(origin)) {
             return callback(null, true);
         }
-
+        console.log("Blocked CORS origin:", origin);
         return callback(new Error("Not allowed by CORS"));
     }
 }));

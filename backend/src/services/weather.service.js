@@ -1,3 +1,6 @@
+const weatherCache = new Map();
+
+const CACHE_DURATION = 10 * 60 * 1000; // 10 minutes
 const GEOCODING_URL =
     "https://geocoding-api.open-meteo.com/v1/search";
 
@@ -5,6 +8,19 @@ const WEATHER_URL =
     "https://api.open-meteo.com/v1/forecast";
 
 export const getWeatherByCity = async (city) => {
+
+    const cacheKey = city.toLowerCase().trim();
+
+const cachedData = weatherCache.get(cacheKey);
+
+if (
+  cachedData &&
+  Date.now() - cachedData.timestamp < CACHE_DURATION
+) {
+  console.log("Returning cached weather data");
+
+  return cachedData.data;
+}
 
     // STEP 1: Find city coordinates
 
@@ -85,16 +101,21 @@ export const getWeatherByCity = async (city) => {
 
     // STEP 3: Return clean data
 
-    return {
-        location: {
-            name: location.name,
-            country: location.country,
-            latitude,
-            longitude
-        },
+    const result = {
+  location: {
+    name: location.name,
+    country: location.country,
+    latitude,
+    longitude
+  },
+  current: weatherData.current,
+  daily: weatherData.daily
+};
 
-        current: weatherData.current,
+weatherCache.set(cacheKey, {
+  data: result,
+  timestamp: Date.now()
+});
 
-        daily: weatherData.daily
-    };
+return result;
 };
